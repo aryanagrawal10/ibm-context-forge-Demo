@@ -1,0 +1,53 @@
+# Optional: run ContextForge + the KB tools MCP server together.
+# Useful on a laptop where you don't want to babysit two terminals.
+# Okta setup is still a browser-only, one-time step (docs/okta-setup.md).
+#
+# Usage:
+#   cp .env.example .env              # fill in Okta values first
+#   docker compose up --build
+#
+# Then:
+#   - Gateway Admin UI: http://localhost:4444/admin
+#   - KB MCP server:    http://localhost:9000/mcp
+#   - MCP Inspector:    npx @modelcontextprotocol/inspector (on the host)
+
+services:
+  kb-tools:
+    image: python:3.12-slim
+    container_name: kb-tools-mcp
+    working_dir: /app
+    volumes:
+      - ./mcp-servers:/app
+    command: >
+      sh -c "pip install --no-cache-dir -r requirements.txt
+      && python kb_tools_server.py"
+    ports:
+      - "9000:9000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:9000/mcp', timeout=2)",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  gateway:
+    image: ghcr.io/ibm/mcp-context-forge:latest
+    container_name: mcp-contextforge
+    env_file: .env
+    ports:
+      - "4444:4444"
+    depends_on:
+      kb-tools:
+        condition: service_healthy
+    # Override the URL so the gateway reaches the sibling container, not
+    # localhost (inside the container "localhost" == the gateway itself).
+    environment:
+      KB_TOOLS_MCP_URL: "http://kb-tools:9000/mcp"
+      HOST: "0.0.0.0"
+      PORT: "4444"
+    command: ["mcpgateway", "--host", "0.0.0.0", "--port", "4444"]

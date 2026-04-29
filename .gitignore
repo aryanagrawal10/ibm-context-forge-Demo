@@ -1,0 +1,7 @@
+.env
+mcp.db
+mcp.db-journal
+tokens/
+mcp-servers/.venv/
+__pycache__/
+*.pyc
